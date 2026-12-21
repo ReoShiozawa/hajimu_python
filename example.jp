@@ -1,0 +1,10 @@
+取り込む "./hajimu_python.hjp" として P
+表示(P["呼出"]("math","sqrt",[81]))
+変数 result_list = P["call_kw"]("builtins","sorted",[[1,3,2]],[["reverse",真]])
+表示(result_list[0])
+P["call"]("math","sqrt",[-1])
+表示(P["エラー"]() != "")
+表示(P["call"]("statistics","mean",[[2,4,6]]))
+変数 mapped = P["call"]("builtins","dict",[[["a",1]]])
+表示(mapped[0][1])
+表示(P["call"]("builtins","pow",[2,60]))

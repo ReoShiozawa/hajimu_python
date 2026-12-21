@@ -1,0 +1,17 @@
+{
+  "schema_version": 2,
+  "name": "hajimu_python",
+  "version": "0.3.0",
+  "description": "CPython関数呼び出し",
+  "author": "HajimuProject開発チーム",
+  "language": "C++17",
+  "entry": "hajimu_python.hjp",
+  "platforms": [
+    "macos",
+    "linux",
+    "windows"
+  ],
+  "dependencies": {},
+  "build": "make",
+  "repository": "https://github.com/ReoShiozawa/hajimu_python"
+}
