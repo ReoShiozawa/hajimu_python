@@ -50,8 +50,8 @@ static Ref convert(const Value& v,int depth){
 static void discard(Value& v){
     if(v.type==VALUE_ARRAY){
         for(int i=0;i<v.array.length;i++) discard(v.array.elements[i]);
-        free(v.array.elements);
-    } else if(v.type==VALUE_STRING) free(v.string.data);
+        hostFree(v.array.elements);
+    } else if(v.type==VALUE_STRING) hostFree(v.string.data);
 }
 static Value decode(PyObject* p,int depth,int& budget){
     check(depth<32 && --budget>=0,"戻り値が深すぎるか100万要素を超えています");
