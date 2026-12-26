@@ -4,6 +4,7 @@
   "version": "0.3.2",
   "description": "CPython関数呼び出し",
   "author": "HajimuProject開発チーム",
+  "license": "MIT",
   "language": "C++17",
   "entry": "hajimu_python.hjp",
   "platforms": [
