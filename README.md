@@ -1,10 +1,10 @@
-# hajimu_python 0.3.0
+# hajimu_python 0.3.1
 
 はじむ v1.5.2向け。単一スレッドで使用し、失敗時は直後に「エラー」または last_error() を呼びます。
 
 呼出/call(モジュール,関数名,位置引数配列)、名前付き呼出/call_kw(モジュール,関数名,位置引数配列,[[名前,値],...])、版/version()。信頼できるコードだけに使用してください。同じプロセス内で実行し、サンドボックスではありません。リストとタプルは配列、辞書はキーと値のペア配列に変換します（0.1.0の文字列返却から変更）。深さ32未満・100万要素まで。大きな整数とその他のオブジェクトは文字列化。Noneと失敗はエラー文字列で区別します。
 
-ビルドには python3-config --embed が必要です。配布版はmacOSでHomebrew python@3.13、Ubuntu 24.04でlibpython3.12、WindowsでMSYS2 UCRT64のPythonに依存します。PYTHONHOMEやPATHは対応する環境に合わせてください。
+ビルドには python3-config --includes が必要です。実行時には通常版のCPython 3.10～3.14と対応する標準ライブラリが必要です。初回呼び出しで新しい版から順に探索します（HomebrewのFramework、Linuxのlibpython3.x.so.1.0、WindowsのPATH上のpython3xx.dll）。特定の版に固定する場合は、信頼できる共有ライブラリの絶対パスを HAJIMU_PYTHON_LIBRARY に指定してください。PYTHONHOME を設定する場合は必ず同一バージョンの環境を指定します。プロセス途中の切り替えはできません。
 
 ## 検証
 

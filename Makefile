@@ -15,7 +15,7 @@ pdf_FLAGS = $(shell pkg-config --cflags --libs cairo)
 ARCHIVE_PREFIX ?= $(firstword $(wildcard /opt/homebrew/opt/libarchive /usr/local/opt/libarchive))
 zip_FLAGS = $(if $(ARCHIVE_PREFIX),-I$(ARCHIVE_PREFIX)/include -L$(ARCHIVE_PREFIX)/lib) -larchive
 browser_FLAGS = $(shell pkg-config --cflags --libs json-c libcurl)
-python_FLAGS = $(shell python3-config --embed --includes --ldflags)
+python_FLAGS = $(shell python3-config --includes) $(if $(filter Linux,$(shell uname -s)),-ldl)
 PACKAGES := $(patsubst %/plugin.cpp,%,$(wildcard */plugin.cpp))
 .PHONY: all test
 all: $(addprefix hajimu_,$(addsuffix .hjp,$(PACKAGES)))

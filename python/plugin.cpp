@@ -1,17 +1,148 @@
-#define PACKAGE_VERSION "0.3.0"
-#ifdef __linux__
+#define PACKAGE_VERSION "0.3.1"
+#ifndef _WIN32
 #include <dlfcn.h>
 #endif
+#define Py_LIMITED_API 0x030A0000
 #include <Python.h>
 #include "common.hpp"
-struct Drop {void operator()(PyObject* p) const {Py_XDECREF(p);}};
+#include <filesystem>
+
+// Stable ABIの関数だけを解決し、最初に選んだランタイムをプロセス終了まで維持する。
+struct Runtime {
+#ifdef _WIN32
+    HMODULE handle=nullptr;
+    bool load(const string& file){
+        handle=LoadLibraryExW(filesystem::u8path(file).c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+        return handle!=nullptr;
+    }
+    auto symbol(const char* name){return GetProcAddress(handle,name);}
+#else
+    void* handle=nullptr;
+    bool load(const string& file){
+        handle=dlopen(file.c_str(),RTLD_NOW|RTLD_GLOBAL);
+        return handle!=nullptr;
+    }
+    void* symbol(const char* name){return dlsym(handle,name);}
+#endif
+    template<class T> void resolve(T& out,const char* name){
+        out=reinterpret_cast<T>(symbol(name));
+        check(out!=nullptr,string("CPython APIがありません: ")+name);
+    }
+    Runtime(){
+        auto path=getenv("HAJIMU_PYTHON_LIBRARY");
+        if(path && *path){
+            check(filesystem::u8path(path).is_absolute() && load(path),"HAJIMU_PYTHON_LIBRARY にCPythonの共有ライブラリの絶対パスを指定してください");
+        }else{
+            for(int minor=14;minor>=10 && !handle;--minor){
+                string v="3."+to_string(minor);
+#ifdef _WIN32
+                wchar_t file[32768];
+                auto env=_wgetenv(L"PATH");
+                auto dll=L"python3"+to_wstring(minor)+L".dll";
+                auto n=env?SearchPathW(env,dll.c_str(),nullptr,32768,file,nullptr):0;
+                if(n && n<32768) load(filesystem::path(file).u8string());
+#elif defined(__APPLE__)
+                for(string base:{"/opt/homebrew/opt/python@","/usr/local/opt/python@"})
+                    if(load(base+v+"/Frameworks/Python.framework/Versions/"+v+"/Python")) break;
+#else
+                load("libpython"+v+".so.1.0");
+#endif
+            }
+        }
+        check(handle!=nullptr,"CPython 3.10～3.14をインストールするかHAJIMU_PYTHON_LIBRARYを設定してください");
+        resolve(Py_DecRef,"Py_DecRef");
+        resolve(PyErr_Fetch,"PyErr_Fetch");
+        resolve(PyObject_Str,"PyObject_Str");
+        resolve(PyUnicode_AsUTF8AndSize,"PyUnicode_AsUTF8AndSize");
+        resolve(Py_IsInitialized,"Py_IsInitialized");
+        resolve(Py_InitializeEx,"Py_InitializeEx");
+        resolve(PyEval_SaveThread,"PyEval_SaveThread");
+        resolve(PyGILState_Ensure,"PyGILState_Ensure");
+        resolve(PyErr_Clear,"PyErr_Clear");
+        resolve(PyGILState_Release,"PyGILState_Release");
+        resolve(PyUnicode_FromString,"PyUnicode_FromString");
+        resolve(PyBool_FromLong,"PyBool_FromLong");
+        resolve(Py_BuildValue,"Py_BuildValue");
+        resolve(PyList_New,"PyList_New");
+        resolve(PyList_SetItem,"PyList_SetItem");
+        resolve(PyLong_FromDouble,"PyLong_FromDouble");
+        resolve(PyFloat_FromDouble,"PyFloat_FromDouble");
+        resolve(PyObject_IsInstance,"PyObject_IsInstance");
+        resolve(PyDict_Items,"PyDict_Items");
+        resolve(PySequence_Size,"PySequence_Size");
+        resolve(PySequence_GetItem,"PySequence_GetItem");
+        resolve(PyObject_IsTrue,"PyObject_IsTrue");
+        resolve(PyFloat_AsDouble,"PyFloat_AsDouble");
+        resolve(PyLong_AsDouble,"PyLong_AsDouble");
+        resolve(PyErr_Occurred,"PyErr_Occurred");
+        resolve(PyImport_ImportModule,"PyImport_ImportModule");
+        resolve(PyObject_GetAttrString,"PyObject_GetAttrString");
+        resolve(PyTuple_New,"PyTuple_New");
+        resolve(PyTuple_SetItem,"PyTuple_SetItem");
+        resolve(PyDict_New,"PyDict_New");
+        resolve(PyDict_GetItemString,"PyDict_GetItemString");
+        resolve(PyDict_SetItemString,"PyDict_SetItemString");
+        resolve(PyObject_Call,"PyObject_Call");
+        resolve(Py_GetVersion,"Py_GetVersion");
+        resolve(ListType,"PyList_Type");
+        resolve(TupleType,"PyTuple_Type");
+        resolve(DictType,"PyDict_Type");
+        resolve(BoolType,"PyBool_Type");
+        resolve(LongType,"PyLong_Type");
+        resolve(FloatType,"PyFloat_Type");
+        string ver=Py_GetVersion();
+        check(ver.rfind("3.1",0)==0 && ver.size()>4 && ver[3]>='0' && ver[3]<='4' && ver[4]=='.',"CPython 3.10～3.14が必要です");
+    }
+    decltype(&::Py_DecRef) Py_DecRef;
+    decltype(&::PyErr_Fetch) PyErr_Fetch;
+    decltype(&::PyObject_Str) PyObject_Str;
+    decltype(&::PyUnicode_AsUTF8AndSize) PyUnicode_AsUTF8AndSize;
+    decltype(&::Py_IsInitialized) Py_IsInitialized;
+    decltype(&::Py_InitializeEx) Py_InitializeEx;
+    decltype(&::PyEval_SaveThread) PyEval_SaveThread;
+    decltype(&::PyGILState_Ensure) PyGILState_Ensure;
+    decltype(&::PyErr_Clear) PyErr_Clear;
+    decltype(&::PyGILState_Release) PyGILState_Release;
+    decltype(&::PyUnicode_FromString) PyUnicode_FromString;
+    decltype(&::PyBool_FromLong) PyBool_FromLong;
+    decltype(&::Py_BuildValue) Py_BuildValue;
+    decltype(&::PyList_New) PyList_New;
+    decltype(&::PyList_SetItem) PyList_SetItem;
+    decltype(&::PyLong_FromDouble) PyLong_FromDouble;
+    decltype(&::PyFloat_FromDouble) PyFloat_FromDouble;
+    decltype(&::PyObject_IsInstance) PyObject_IsInstance;
+    decltype(&::PyDict_Items) PyDict_Items;
+    decltype(&::PySequence_Size) PySequence_Size;
+    decltype(&::PySequence_GetItem) PySequence_GetItem;
+    decltype(&::PyObject_IsTrue) PyObject_IsTrue;
+    decltype(&::PyFloat_AsDouble) PyFloat_AsDouble;
+    decltype(&::PyLong_AsDouble) PyLong_AsDouble;
+    decltype(&::PyErr_Occurred) PyErr_Occurred;
+    decltype(&::PyImport_ImportModule) PyImport_ImportModule;
+    decltype(&::PyObject_GetAttrString) PyObject_GetAttrString;
+    decltype(&::PyTuple_New) PyTuple_New;
+    decltype(&::PyTuple_SetItem) PyTuple_SetItem;
+    decltype(&::PyDict_New) PyDict_New;
+    decltype(&::PyDict_GetItemString) PyDict_GetItemString;
+    decltype(&::PyDict_SetItemString) PyDict_SetItemString;
+    decltype(&::PyObject_Call) PyObject_Call;
+    decltype(&::Py_GetVersion) Py_GetVersion;
+    PyObject* ListType;
+    PyObject* TupleType;
+    PyObject* DictType;
+    PyObject* BoolType;
+    PyObject* LongType;
+    PyObject* FloatType;
+};
+static Runtime& py(){ static Runtime runtime;return runtime; }
+struct Drop {void operator()(PyObject* p) const {if(p) py().Py_DecRef(p);}};
 using Ref=unique_ptr<PyObject,Drop>;
 static Ref owned(PyObject* p){
     if(!p){
         PyObject *type=nullptr,*value=nullptr,*tb=nullptr;
-        PyErr_Fetch(&type,&value,&tb);
-        Ref t(type),v(value),trace(tb),message(value?PyObject_Str(value):nullptr);
-        auto detail=message?PyUnicode_AsUTF8(message.get()):nullptr;
+        py().PyErr_Fetch(&type,&value,&tb);
+        Ref t(type),v(value),trace(tb),message(value?py().PyObject_Str(value):nullptr);
+        auto detail=message?py().PyUnicode_AsUTF8AndSize(message.get(),nullptr):nullptr;
         throw runtime_error(detail?detail:"Python呼び出し失敗");
     }
     return Ref(p);
@@ -19,33 +150,27 @@ static Ref owned(PyObject* p){
 struct Gil {
     PyGILState_STATE state;
     Gil(){
-        if(!Py_IsInitialized()){
-#ifdef __linux__
-            // 拡張モジュールからもCPythonのシンボルを参照可能にする。
-            Dl_info info{};
-            static void* runtime=dladdr((void*)Py_InitializeEx,&info)?
-                dlopen(info.dli_fname,RTLD_NOW|RTLD_GLOBAL):nullptr;
-            check(runtime,"libpythonをロードできません");
-#endif
-            Py_InitializeEx(0);
-            PyEval_SaveThread();
+        if(!py().Py_IsInitialized()){
+
+            py().Py_InitializeEx(0);
+            py().PyEval_SaveThread();
         }
-        state=PyGILState_Ensure();
+        state=py().PyGILState_Ensure();
     }
-    ~Gil(){PyErr_Clear();PyGILState_Release(state);}
+    ~Gil(){py().PyErr_Clear();py().PyGILState_Release(state);}
 };
 static Ref convert(const Value& v,int depth){
     check(depth<32,"配列が深すぎます");
-    if(v.type==VALUE_STRING) return owned(PyUnicode_FromString(str(v).c_str()));
-    if(v.type==VALUE_BOOL) return owned(PyBool_FromLong(v.boolean));
-    if(v.type==VALUE_NULL){Py_INCREF(Py_None);return Ref(Py_None);}
+    if(v.type==VALUE_STRING) return owned(py().PyUnicode_FromString(str(v).c_str()));
+    if(v.type==VALUE_BOOL) return owned(py().PyBool_FromLong(v.boolean));
+    if(v.type==VALUE_NULL){return owned(py().Py_BuildValue(""));}
     if(v.type==VALUE_ARRAY){
-        auto list=owned(PyList_New(len(v)));
-        for(int i=0;i<len(v);i++) PyList_SET_ITEM(list.get(),i,convert(at(v,i),depth+1).release());
+        auto list=owned(py().PyList_New(len(v)));
+        for(int i=0;i<len(v);i++) check(py().PyList_SetItem(list.get(),i,convert(at(v,i),depth+1).release())==0,"配列設定失敗");
         return list;
     }
     double x=num(v);
-    return owned(trunc(x)==x && abs(x)<9007199254740992.0?PyLong_FromDouble(x):PyFloat_FromDouble(x));
+    return owned(trunc(x)==x && abs(x)<9007199254740992.0?py().PyLong_FromDouble(x):py().PyFloat_FromDouble(x));
 }
 static void discard(Value& v){
     if(v.type==VALUE_ARRAY){
@@ -55,54 +180,55 @@ static void discard(Value& v){
 }
 static Value decode(PyObject* p,int depth,int& budget){
     check(depth<32 && --budget>=0,"戻り値が深すぎるか100万要素を超えています");
-    if(PyList_Check(p)||PyTuple_Check(p)||PyDict_Check(p)){
+    if((py().PyObject_IsInstance(p,py().ListType)==1)||(py().PyObject_IsInstance(p,py().TupleType)==1)||(py().PyObject_IsInstance(p,py().DictType)==1)){
         Ref pairs;
-        if(PyDict_Check(p)){pairs=owned(PyDict_Items(p));p=pairs.get();}
+        if((py().PyObject_IsInstance(p,py().DictType)==1)){pairs=owned(py().PyDict_Items(p));p=pairs.get();}
         auto out=hajimu_array();
         try {
-            auto n=PySequence_Fast_GET_SIZE(p);
+            auto n=py().PySequence_Size(p);
+            check(n>=0 && n<=budget,"配列長が不正です");
             for(Py_ssize_t i=0;i<n;i++)
-                hajimu_array_push(&out,decode(PySequence_Fast_GET_ITEM(p,i),depth+1,budget));
+                hajimu_array_push(&out,decode(owned(py().PySequence_GetItem(p,i)).get(),depth+1,budget));
         } catch(...){discard(out);throw;}
         return out;
     }
-    if(p==Py_None) return hajimu_null();
-    if(PyBool_Check(p)) return hajimu_bool(p==Py_True);
-    if(PyFloat_Check(p)) return hajimu_number(PyFloat_AsDouble(p));
-    if(PyLong_Check(p)){
-        double x=PyLong_AsDouble(p);
-        if(!PyErr_Occurred() && abs(x)<9007199254740992.0) return hajimu_number(x);
-        PyErr_Clear();
+    if(p==owned(py().Py_BuildValue("")).get()) return hajimu_null();
+    if((py().PyObject_IsInstance(p,py().BoolType)==1)) return hajimu_bool(py().PyObject_IsTrue(p)==1);
+    if((py().PyObject_IsInstance(p,py().FloatType)==1)) return hajimu_number(py().PyFloat_AsDouble(p));
+    if((py().PyObject_IsInstance(p,py().LongType)==1)){
+        double x=py().PyLong_AsDouble(p);
+        if(!py().PyErr_Occurred() && abs(x)<9007199254740992.0) return hajimu_number(x);
+        py().PyErr_Clear();
     }
-    auto s=owned(PyObject_Str(p));
+    auto s=owned(py().PyObject_Str(p));
     Py_ssize_t bytes;
-    auto data=PyUnicode_AsUTF8AndSize(s.get(),&bytes);
+    auto data=py().PyUnicode_AsUTF8AndSize(s.get(),&bytes);
     check(data,"文字列に変換できません");
     return textValue(string(data,bytes));
 }
 
 static Value call(int argc,Args a){
     Gil guard;
-    auto module=owned(PyImport_ImportModule(str(a[0]).c_str()));
-    auto fn=owned(PyObject_GetAttrString(module.get(),str(a[1]).c_str()));
+    auto module=owned(py().PyImport_ImportModule(str(a[0]).c_str()));
+    auto fn=owned(py().PyObject_GetAttrString(module.get(),str(a[1]).c_str()));
     int n=len(a[2]);
-    auto args=owned(PyTuple_New(n));
-    for(int i=0;i<n;i++) PyTuple_SET_ITEM(args.get(),i,convert(at(a[2],i),0).release());
-    auto kwargs=owned(PyDict_New());
+    auto args=owned(py().PyTuple_New(n));
+    for(int i=0;i<n;i++) check(py().PyTuple_SetItem(args.get(),i,convert(at(a[2],i),0).release())==0,"引数設定失敗");
+    auto kwargs=owned(py().PyDict_New());
     if(argc==4){
         for(int i=0;i<len(a[3]);i++){
             auto& pair=at(a[3],i);
             check(len(pair)==2,"キーワード引数は[名前,値]です");
             auto key=str(at(pair,0));
-            check(!PyDict_GetItemString(kwargs.get(),key.c_str()),"引数名が重複しています");
+            check(!py().PyDict_GetItemString(kwargs.get(),key.c_str()),"引数名が重複しています");
             auto v=convert(at(pair,1),0);
-            check(!PyDict_SetItemString(kwargs.get(),key.c_str(),v.get()),"引数の設定失敗");
+            check(!py().PyDict_SetItemString(kwargs.get(),key.c_str(),v.get()),"引数の設定失敗");
         }
     }
-    auto result=owned(PyObject_Call(fn.get(),args.get(),kwargs.get()));
+    auto result=owned(py().PyObject_Call(fn.get(),args.get(),kwargs.get()));
     int budget=1000000;
     return decode(result.get(),0,budget);
 }
-static Value version(int,Args){Gil guard;return textValue(Py_GetVersion());}
+static Value version(int,Args){Gil guard;return textValue(py().Py_GetVersion());}
 PLUGIN("hajimu_python",API("呼出","call",call,3),API("名前付き呼出","call_kw",call,4),
        API("版","version",version,0))
