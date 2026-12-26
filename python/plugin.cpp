@@ -38,9 +38,10 @@ struct Runtime {
 #ifdef _WIN32
                 wchar_t file[32768];
                 auto env=_wgetenv(L"PATH");
-                auto dll=L"python3"+to_wstring(minor)+L".dll";
-                auto n=env?SearchPathW(env,dll.c_str(),nullptr,32768,file,nullptr):0;
-                if(n && n<32768) load(filesystem::path(file).u8string());
+                for(auto dll:{L"python3"+to_wstring(minor)+L".dll",L"libpython3."+to_wstring(minor)+L".dll"}){
+                    auto n=env?SearchPathW(env,dll.c_str(),nullptr,32768,file,nullptr):0;
+                    if(n && n<32768 && load(filesystem::path(file).u8string())) break;
+                }
 #elif defined(__APPLE__)
                 for(string base:{"/opt/homebrew/opt/python@","/usr/local/opt/python@"})
                     if(load(base+v+"/Frameworks/Python.framework/Versions/"+v+"/Python")) break;
