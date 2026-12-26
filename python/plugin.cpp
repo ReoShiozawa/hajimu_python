@@ -36,11 +36,28 @@ struct Runtime {
             for(int minor=14;minor>=10 && !handle;--minor){
                 string v="3."+to_string(minor);
 #ifdef _WIN32
-                wchar_t file[32768];
-                auto env=_wgetenv(L"PATH");
-                for(auto dll:{L"python3"+to_wstring(minor)+L".dll",L"libpython3."+to_wstring(minor)+L".dll"}){
-                    auto n=env?SearchPathW(env,dll.c_str(),nullptr,32768,file,nullptr):0;
-                    if(n && n<32768 && load(filesystem::path(file).u8string())) break;
+                // 別アプリ同梱のDLLと標準ライブラリを混ぜない。
+                vector<filesystem::path> roots;
+                auto home=_wgetenv(L"PYTHONHOME");
+                if(home && *home) roots.emplace_back(home);
+                else if(auto paths=_wgetenv(L"PATH")){
+                    wistringstream stream(paths);
+                    wstring item;
+                    while(getline(stream,item,L';')){
+                        filesystem::path dir(item);
+                        if(!dir.is_absolute()) continue;
+                        roots.push_back(dir);
+                        if(dir.filename()==L"bin") roots.push_back(dir.parent_path());
+                    }
+                }
+                for(const auto& root:roots){
+                    if(!root.is_absolute()) continue;
+                    auto msys=root/"bin"/("libpython"+v+".dll");
+                    auto regular=root/("python3"+to_string(minor)+".dll");
+                    if(filesystem::is_regular_file(root/"lib"/("python"+v)/"encodings"/"__init__.py")
+                       && load(msys.u8string())) break;
+                    if(filesystem::is_regular_file(root/"Lib"/"encodings"/"__init__.py")
+                       && load(regular.u8string())) break;
                 }
 #elif defined(__APPLE__)
                 for(string base:{"/opt/homebrew/opt/python@","/usr/local/opt/python@"})
