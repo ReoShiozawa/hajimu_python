@@ -1,20 +1,69 @@
-# hajimu_python 0.3.1
+# hajimu_python
 
-はじむ v1.5.2向け。単一スレッドで使用し、失敗時は直後に「エラー」または last_error() を呼びます。
+CPython interoperability for Hajimu · [v0.3.2](https://github.com/ReoShiozawa/hajimu_python/releases/tag/v0.3.2) · [API](#api) · [技術資料](docs/usage.md) · [変更履歴](CHANGELOG.md)
 
-呼出/call(モジュール,関数名,位置引数配列)、名前付き呼出/call_kw(モジュール,関数名,位置引数配列,[[名前,値],...])、版/version()。信頼できるコードだけに使用してください。同じプロセス内で実行し、サンドボックスではありません。リストとタプルは配列、辞書はキーと値のペア配列に変換します（0.1.0の文字列返却から変更）。深さ32未満・100万要素まで。大きな整数とその他のオブジェクトは文字列化。Noneと失敗はエラー文字列で区別します。
+はじむのプロセス内でPythonの関数を呼びます。標準ライブラリのほか、選択した環境に入っているモジュールが対象です。
 
-ビルドには python3-config --includes が必要です。実行時には通常版のCPython 3.10～3.14と対応する標準ライブラリが必要です。初回呼び出しで新しい版から順に探索します（HomebrewのFramework、Linuxのlibpython3.x.so.1.0、WindowsのPATH上のpython3xx.dll）。特定の版に固定する場合は、信頼できる共有ライブラリの絶対パスを HAJIMU_PYTHON_LIBRARY に指定してください。PYTHONHOME を設定する場合は必ず同一バージョンの環境を指定します。プロセス途中の切り替えはできません。
+## 導入
 
-## 検証
+[はじむ](https://github.com/ReoShiozawa/hajimu) v1.5.2 と最新の署名付き公式レジストリで確認しています。対象は macOS arm64、Ubuntu 24.04 x64、Windows x64 です。
 
-C++17とmakeでビルド。WindowsはMSYS2 UCRT64。はじむ本体を指定して次のコマンドを実行します。
+```sh
+# 新しいディレクトリでのみ初期化
+hajimu pkg init
+hajimu pkg add hajimu_python
+hajimu pkg audit
+```
+
+既存プロジェクトは初期化せず、更新時は `hajimu pkg update hajimu_python` を実行します。名前が見つからない場合は[公式一覧の更新と実行環境の準備](https://github.com/ReoShiozawa/hajimu/blob/main/docs/PACKAGE_MANAGEMENT_V2.md)を確認してください。
+
+| macOS | Ubuntu 24.04 | Windows・MSYS2 UCRT64 |
+|---|---|---|
+| `brew install python@3.13` | `apt install python3-dev` | `pacman -S --needed mingw-w64-ucrt-x86_64-python` |
+
+ソースビルド用の開発ファイルも含みます。WindowsではUCRT64のbinをPATHに含めてください。
+
+## 最初のプログラム
+
+信頼できるモジュールに限定してください。サンドボックスではありません。CPythonの共有ライブラリと標準ライブラリの版を一致させます。
+
+[examples/quickstart.jp](examples/quickstart.jp) をプロジェクト直下で `hajimu quickstart.jp` として実行します。
+
+```jp
+取り込む "hajimu_python" として P
+表示(P["呼出"]("math","sqrt",[81]))
+変数 result_list = P["名前付き呼出"]("builtins","sorted",[[1,3,2]],[["reverse",真]])
+表示(result_list[0])
+```
+
+出力例：
+
+```text
+9
+3
+```
+
+## API
+
+日本語名と英語名は同じ関数です。引数の順序も共通です。
+
+| 日本語 | 英語と引数 |
+|---|---|
+| `呼出` | `call(module, function, args)` |
+| `名前付き呼出` | `call_kw(module, function, args, kwargs)` |
+| `版` | `version()` |
+| `エラー` | `last_error()` |
+
+失敗時は次の操作の前に `P["エラー"]()` を確認してください。通常の戻り値が偽、空配列、0の場合と区別できます。制限とデータ形式は[技術資料](docs/usage.md)を参照してください。
+
+## 開発とテスト
+
+C++17、make、Python 3を使います。リポジトリ直下で実行してください。
 
 ```sh
 make
 python3 stress.py python /path/to/nihongo
+python3 tests/regression.py /path/to/nihongo
 ```
 
-[はじむの実行例](example.jp) はローカルの .hjp を読み込みます。公式パッケージ導入後は取り込み先を "hajimu_python" に変更してください。
-
-位置引数とキーワード引数の値は 1 回の呼び出しで合計 100 万要素までです。配列自体も1要素と数えます。戻り値の予算は別です。整数として渡せる数値でも、符号を持つ -0.0 は Python の float のまま渡します。
+修正PRには、変更前に失敗して変更後に成功する最小の例を添えてください。[不具合報告](https://github.com/ReoShiozawa/hajimu_python/issues/new)にはOS、はじむとパッケージの版、期待結果、実際の出力を記載し、認証情報や個人データは除いてください。

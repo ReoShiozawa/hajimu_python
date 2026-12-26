@@ -1,0 +1,4 @@
+取り込む "hajimu_python" として P
+表示(P["呼出"]("math","sqrt",[81]))
+変数 result_list = P["名前付き呼出"]("builtins","sorted",[[1,3,2]],[["reverse",真]])
+表示(result_list[0])
