@@ -87,6 +87,7 @@ struct Runtime {
         resolve(PyFloat_FromDouble,"PyFloat_FromDouble");
         resolve(PyObject_IsInstance,"PyObject_IsInstance");
         resolve(PyDict_Items,"PyDict_Items");
+        resolve(PyDict_Size,"PyDict_Size");
         resolve(PySequence_Size,"PySequence_Size");
         resolve(PySequence_GetItem,"PySequence_GetItem");
         resolve(PyObject_IsTrue,"PyObject_IsTrue");
@@ -130,6 +131,7 @@ struct Runtime {
     decltype(&::PyFloat_FromDouble) PyFloat_FromDouble;
     decltype(&::PyObject_IsInstance) PyObject_IsInstance;
     decltype(&::PyDict_Items) PyDict_Items;
+    decltype(&::PyDict_Size) PyDict_Size;
     decltype(&::PySequence_Size) PySequence_Size;
     decltype(&::PySequence_GetItem) PySequence_GetItem;
     decltype(&::PyObject_IsTrue) PyObject_IsTrue;
@@ -177,18 +179,20 @@ struct Gil {
     }
     ~Gil(){py().PyErr_Clear();py().PyGILState_Release(state);}
 };
-static Ref convert(const Value& v,int depth){
-    check(depth<32,"配列が深すぎます");
+// 位置引数とキーワード引数は一つの予算を共有する。
+static Ref convert(const Value& v,int depth,int& budget){
+    check(depth<32 && --budget>=0,"引数が深すぎるか100万要素を超えています");
     if(v.type==VALUE_STRING) return owned(py().PyUnicode_FromString(str(v).c_str()));
     if(v.type==VALUE_BOOL) return owned(py().PyBool_FromLong(v.boolean));
     if(v.type==VALUE_NULL){return owned(py().Py_BuildValue(""));}
     if(v.type==VALUE_ARRAY){
+        check(len(v)<=budget,"引数の要素数が上限を超えています");
         auto list=owned(py().PyList_New(len(v)));
-        for(int i=0;i<len(v);i++) check(py().PyList_SetItem(list.get(),i,convert(at(v,i),depth+1).release())==0,"配列設定失敗");
+        for(int i=0;i<len(v);i++) check(py().PyList_SetItem(list.get(),i,convert(at(v,i),depth+1,budget).release())==0,"配列設定失敗");
         return list;
     }
     double x=num(v);
-    return owned(trunc(x)==x && abs(x)<9007199254740992.0?py().PyLong_FromDouble(x):py().PyFloat_FromDouble(x));
+    return owned(trunc(x)==x && !(x==0 && signbit(x)) && abs(x)<9007199254740992.0?py().PyLong_FromDouble(x):py().PyFloat_FromDouble(x));
 }
 static void discard(Value& v){
     if(v.type==VALUE_ARRAY){
@@ -200,7 +204,12 @@ static Value decode(PyObject* p,int depth,int& budget){
     check(depth<32 && --budget>=0,"戻り値が深すぎるか100万要素を超えています");
     if((py().PyObject_IsInstance(p,py().ListType)==1)||(py().PyObject_IsInstance(p,py().TupleType)==1)||(py().PyObject_IsInstance(p,py().DictType)==1)){
         Ref pairs;
-        if((py().PyObject_IsInstance(p,py().DictType)==1)){pairs=owned(py().PyDict_Items(p));p=pairs.get();}
+        if(py().PyObject_IsInstance(p,py().DictType)==1){
+            // 各項目を [キー, 値] の3ノードとして返す。複製する前に上限を確認する。
+            auto n=py().PyDict_Size(p);
+            check(n>=0 && n<=budget/3,"辞書の要素数が上限を超えています");
+            pairs=owned(py().PyDict_Items(p));p=pairs.get();
+        }
         auto out=hajimu_array();
         try {
             auto n=py().PySequence_Size(p);
@@ -230,16 +239,19 @@ static Value call(int argc,Args a){
     auto module=owned(py().PyImport_ImportModule(str(a[0]).c_str()));
     auto fn=owned(py().PyObject_GetAttrString(module.get(),str(a[1]).c_str()));
     int n=len(a[2]);
+    int inputBudget=1000000;
+    check(n<=inputBudget,"引数が多すぎます");
     auto args=owned(py().PyTuple_New(n));
-    for(int i=0;i<n;i++) check(py().PyTuple_SetItem(args.get(),i,convert(at(a[2],i),0).release())==0,"引数設定失敗");
+    for(int i=0;i<n;i++) check(py().PyTuple_SetItem(args.get(),i,convert(at(a[2],i),0,inputBudget).release())==0,"引数設定失敗");
     auto kwargs=owned(py().PyDict_New());
     if(argc==4){
+        check(len(a[3])<=inputBudget,"引数が多すぎます");
         for(int i=0;i<len(a[3]);i++){
             auto& pair=at(a[3],i);
             check(len(pair)==2,"キーワード引数は[名前,値]です");
             auto key=str(at(pair,0));
             check(!py().PyDict_GetItemString(kwargs.get(),key.c_str()),"引数名が重複しています");
-            auto v=convert(at(pair,1),0);
+            auto v=convert(at(pair,1),0,inputBudget);
             check(!py().PyDict_SetItemString(kwargs.get(),key.c_str(),v.get()),"引数の設定失敗");
         }
     }
