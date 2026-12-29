@@ -1,6 +1,6 @@
 SDK ?= .
 SDK ?= ../../jp/include
-HAJIMU ?= ../../jp/nihongo
+HAJIMU ?= $(if $(wildcard ../../jp/nihongo),../../jp/nihongo,../../../jp/nihongo)
 CXXFLAGS ?= -O2 -Wall -std=c++17
 ifeq ($(OS),Windows_NT)
 CXXFLAGS += -static-libgcc -static-libstdc++ -D_WIN32_WINNT=0x0A00
@@ -19,5 +19,9 @@ python_FLAGS = $(shell python3-config --includes) $(if $(filter Linux,$(shell un
 PACKAGES := $(patsubst %/plugin.cpp,%,$(wildcard */plugin.cpp))
 .PHONY: all test
 all: $(addprefix hajimu_,$(addsuffix .hjp,$(PACKAGES)))
+test: all
+	python3 stress.py python "$(HAJIMU)"
+	python3 tests/regression.py "$(HAJIMU)"
+
 hajimu_%.hjp: %/plugin.cpp common.hpp $(wildcard db.hpp files.hpp) $(SDK)/hajimu_plugin.h $(SDK)/hajimu_abi.h
 	$(CXX) $(CXXFLAGS) -I$(SDK) -I. -fPIC -shared $< $($*_FLAGS) -o $@
