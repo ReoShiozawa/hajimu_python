@@ -95,3 +95,6 @@ python3 tests/regression.py /path/to/nihongo --venv
 ## ライセンス
 [MIT License](LICENSE) © 2026 Reo Shiozawa。
 [第三者の権利表示と再配布条件](THIRD_PARTY_NOTICES.txt)も参照してください。
+
+[独立検証と製品の境界](docs/usage.md#独立検証と製品の境界)では、製品側をはじむだけで動かし、
+開発時だけCPython・Blender・FreeCADの独立計算を足す構成を説明します。

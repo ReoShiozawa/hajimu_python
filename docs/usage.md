@@ -92,3 +92,25 @@ print(P["一括解放"]())
 - `参照引数` は作成時と使用時にIDを検査します。参照用辞書自体は寿命を延ばしません。/ Use `ref_arg` in positional arguments, keyword values or nested containers. It validates the ID and returns the existing marker dictionary, not an ownership or security token. The bridge checks again and acquires a strong reference during conversion. A released marker fails even after new handles are created.
 - `例外詳細` は直前のPython例外の型名・メッセージ・スタックを返します。/ `last_exception()` returns `type`, `message` and formatted `traceback` (possibly empty if formatting fails). Null means no Python exception, including bridge validation errors. Read it and `last_error()` in either order on the same thread before any other operation, including diagnostics or cleanup. 詳細にはパスやソース行が含まれます。/ Redact sensitive paths and source lines before sharing.
 - `一括解放` はプラグイン全体の全ハンドルを無効化し、解放した件数を返します。共有利用時は個別解放を優先してください。/ `release_all()` returns the number of registry entries removed, not the number of objects destroyed. It affects all callers of this plugin, not just the current scope. It does not force garbage collection, close resources, undo path changes, or unload modules. Prefer individual release in shared sessions.
+
+### 独立検証と製品の境界
+
+[展示台の検証例](../examples/independent-check/)では、製品側 `app/` が
+L字断面の展示台の寸法から体積・表面積を求めます。**その計算式ははじむのソースにあります。**
+標準の二つの配布ファイル以外を持ち込まずに起動できます。
+一方 `validation/` は、面を三角形に分けて別の計算方法から数値を照合する
+開発者側のコードです。こちらでのみCPythonプラグインをロードします。
+
+```sh
+# まずプラグインをビルド。絶対パスで対象CLIを明示。
+python3 examples/independent-check/check.py \
+  --hajimu /absolute/path/to/nihongo --plugin "$PWD/hajimu_python.hjp"
+# Blenderの独立mesh測定も行う場合: --blender /absolute/path/to/blender
+# FreeCADのPartモジュールを使えるPythonを用意済みなら: --freecad-python /absolute/path/to/python
+```
+
+73ケースの同じ寸法を分離したプロセスに渡します。Blenderは多様体メッシュの
+面積・符号付き体積、FreeCADは直方体の差分ソリッドで確認します。外部ツールを
+指定しなければその検証は「未実行」で、合格には数えません。製品側の出荷ファイルは
+許可リストとSHA-256で固定します。この検査は汎用のPython禁止サンドボックスではなく、
+あくまでこのサンプルの配布内容を確認するものです。ハッシュ表の変更もソースと一緒にレビューしてください。
