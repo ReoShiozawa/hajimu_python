@@ -1,0 +1,4 @@
+取り込む "./measure.jp" として M
+var exhibit=M["exhibit_measure"](10,20,2,3,30)
+print(exhibit["areaMM2"])
+print(exhibit["volumeMM3"])

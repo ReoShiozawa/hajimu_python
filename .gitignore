@@ -2,3 +2,7 @@
 *.o
 *.exe
 *.dll
+
+# Independent embedded or external Python interpreters may emit bytecode.
+__pycache__/
+*.py[cod]

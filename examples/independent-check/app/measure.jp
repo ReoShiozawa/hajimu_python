@@ -1,0 +1,13 @@
+// L型の展示台を、長方形2本が重ならないように分ける。長さはすべてmm。
+// このファイルは配布側。Pythonも外部パッケージも読み込まない。
+function exhibit_length(v):
+    return (typeof(v)=="整数" or typeof(v)=="数値") and v>=.001 and v<=10000
+end
+function exhibit_measure(width,height,leg_x,leg_y,depth):
+    if not exhibit_length(width) or not exhibit_length(height) or not exhibit_length(leg_x) or not exhibit_length(leg_y) or not exhibit_length(depth) or leg_x>=width or leg_y>=height then
+        return {"ok":false,"status":"invalid-dimensions"}
+    end
+    var cross=width*leg_y+leg_x*(height-leg_y)
+    var perimeter=2*(width+height)
+    return {"ok":true,"areaMM2":2*cross+perimeter*depth,"volumeMM3":cross*depth}
+end
